@@ -47,11 +47,15 @@
   };
 
   /* ---------- keys + data layer */
+  var IS_SA = (window.navigator.standalone === true) || (window.matchMedia && matchMedia("(display-mode: standalone)").matches);
+  /* hash without the #k= part, for routing; keepKey() re-adds the key after every navigation in a Safari tab so Add-to-Home-Screen always captures it */
+  function hashPath() { return location.hash.replace(/(^#|&)k=[^&]*/g, "$1").replace(/&$/, "").replace(/^#&/, "#"); }
+  function keepKey() { if (IS_SA || !key) return; var path = hashPath(); if (path === "#" || path === "") path = "#/home"; var to = path + "&k=" + key; if (location.hash !== to) history.replaceState(null, "", location.pathname + location.search + to); }
   var tok = null, key = null, MODE = null, STATE = null, fetchedAt = 0, lastGood = null, errInfo = null, retryAt = 0, failN = 0;
   (function boot() {
     var m = location.hash, t = m.match(/[#&]t=([^&]+)/), k = m.match(/[#&]k=([^&]+)/);
     if (t) LS.set("t", decodeURIComponent(t[1])); if (k) LS.set("k", k[1]);
-    var standalone = (window.navigator.standalone === true) || (window.matchMedia && matchMedia("(display-mode: standalone)").matches);
+    var standalone = IS_SA;
     /* In Safari keep #k so "Zum Home-Bildschirm" copies it (home-screen apps on iOS have their own storage); strip it inside the home-screen app. */
     if (t || (k && standalone)) history.replaceState(null, "", location.pathname + location.search + "#/home");
     tok = LS.get("t"); key = LS.get("k");
@@ -482,7 +486,7 @@
   /* ================================================================ ROUTER */
   var TABS = ["home", "bots", "activity", "account"], TITLES = { home: "Grok Bot ›", bots: "Bots", activity: "Activity", account: "Account" };
   function route() {
-    var p = location.hash.replace(/^#\/?/, "").split("/"), t = p[0] || "home", views = ["home", "bots", "activity", "account", "detail"];
+    var p = hashPath().replace(/^#\/?/, "").split("/"), t = p[0] || "home", views = ["home", "bots", "activity", "account", "detail"];
     if (t === "coin" || t === "audit") { show("detail", "home"); (t === "coin" ? showCoin : showAudit)(decodeURIComponent(p[1] || "")); return; }
     if (TABS.indexOf(t) < 0) t = "home";
     show(t, t); dt.id++;
@@ -493,7 +497,7 @@
     function show(v, tab) { views.forEach(function (x) { $("#v-" + x).hidden = x !== v; }); document.querySelectorAll("#tabs button").forEach(function (b) { b.classList.toggle("on", b.dataset.tab === tab); });  window.scrollTo(0, 0); }
   }
   function onState(st) {
-    var t = location.hash.replace(/^#\/?/, "").split("/")[0] || "home";
+    var t = hashPath().replace(/^#\/?/, "").split("/")[0] || "home";
     $("#avatar-i").textContent = ((accV.acc && accV.acc.fomo_handle) || "G").replace(/^@/, "")[0].toUpperCase();
     if (t === "home") updateHome(st); if (t === "bots") updateBots(st); else if (!home.built) updateHomeQuiet(st);
     bellCheck();
@@ -504,13 +508,13 @@
   $("#title").addEventListener("click", function () { location.hash = "#/bots"; });
   $("#search-btn").addEventListener("click", openSearch);
   $("#bell").addEventListener("click", function () { location.hash = "#/activity"; });
-  window.addEventListener("hashchange", route);
+  window.addEventListener("hashchange", function () { keepKey(); route(); });
 
   if (!MODE) {
     $("#views").replaceChildren(h("div", { class: "empty" }, "Open the link with #t=… (plan A) or #k=… (plan B)"));
   } else {
     if (!location.hash || location.hash === "#") history.replaceState(null, "", location.pathname + location.search + "#/home");
-    route(); if (!STATE) { if (lastGood && (location.hash.indexOf("#/home") === 0)) { /* the first pull replaces it */ } homeSkeleton(); }
+    keepKey(); route(); if (!STATE) { if (lastGood && (location.hash.indexOf("#/home") === 0)) { /* the first pull replaces it */ } homeSkeleton(); }
     pull();
     if (MODE === "A" && tok) try { var es = new EventSource("/api/stream?t=" + encodeURIComponent(tok)); ["balance", "fill", "order", "exit"].forEach(function (n) { es.addEventListener(n, function () { clearTimeout(pull.t); pull.t = setTimeout(pull, 150); }); }); } catch (e) {}
     if ("serviceWorker" in navigator && location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1") { if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(function () {}); }
