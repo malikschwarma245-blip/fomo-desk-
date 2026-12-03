@@ -26,7 +26,7 @@
   function age(min) { if (min == null) return null; return min < 60 ? Math.round(min) + "m old" : min < 2880 ? Math.floor(min / 60) + "h old" : Math.floor(min / 1440) + "d old"; }
   function short(m) { return m ? m.slice(0, 4) + "…" + m.slice(-4) : ""; }
   function skel(w, hh, extra) { return h("div", { class: "sk", style: "width:" + w + ";height:" + hh + "px;" + (extra || "") }); }
-  function toast(t) { var e = $("#toast"); e.textContent = t; e.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(function () { e.hidden = true; }, 2200); }
+  function toast(t) { var e = $("#toast"); e.textContent = t; e.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(function () { e.hidden = true; }, t.length > 40 ? 5000 : 2200); }
   function fomoBtn(link, cls, label) { return link ? h("a", { class: cls || "fomo", href: link, target: "_blank", rel: "noopener", onclick: function (e) { e.stopPropagation(); } }, label || "Open on FOMO") : null; }
   var GLYPH = { bought: "+", sold: "$", stopped: "×", rejected: "–" };
 
@@ -319,6 +319,7 @@
   }
   function setting(k, spec, ro) {
     var label = k.split(".").pop().replace(/_/g, " "); label = label[0].toUpperCase() + label.slice(1);
+    var alabel = (k.indexOf(".") > 0 ? k.split(".")[0][0].toUpperCase() + k.split(".")[0].slice(1) + " " : "Desk ") + label.toLowerCase();      /* "Risk stop pct": unique for screen readers (Max top10 pct exists in two bots) */
     var commit = async function (v) { try { var res = await Data.post("/api/settings", { settings: (function () { var o = {}; o[k] = v; return o; })() }); accV.set = res.settings; toast(res.changed.length ? "Saved" : "Unchanged"); pull(); } catch (e) { toast(e.status === 0 ? RO_NOTE : (e.body && e.body.errors && e.body.errors[k]) || (e.body && e.body.error) || "Failed"); updateAccount(); } };
     if (spec.kind === "bool") { var sw = h("button", { class: "sw" + (spec.value ? " on" : ""), role: "switch", "aria-checked": String(!!spec.value), disabled: ro, onclick: function () { commit(!spec.value); } }); return h("div", { class: "set" }, h("div", { class: "set-h" }, h("label", null, label), sw)); }
     if (spec.kind === "string" && spec.enum) {
@@ -326,19 +327,20 @@
       return h("div", { class: "set" }, h("div", { class: "set-h" }, h("label", null, label)), sg);
     }
     if (spec.kind === "string") {
-      var ip = h("input", { class: "txt", type: "text", value: spec.value == null ? "" : String(spec.value), disabled: ro, "aria-label": label, autocapitalize: "off", autocorrect: "off", spellcheck: "false" });
+      var ip = h("input", { class: "txt", type: "text", value: spec.value == null ? "" : String(spec.value), disabled: ro, "aria-label": alabel, autocapitalize: "off", autocorrect: "off", spellcheck: "false" });
       ip.addEventListener("change", function () { commit(ip.value); }); return h("div", { class: "set" }, h("div", { class: "set-h" }, h("label", null, label), ip));
     }
     var lo = spec.min, hi = spec.max, isInt = spec.kind === "int", log = lo > 0 && hi / lo >= 1000;
     var toS = function (v) { return log ? Math.round(1000 * (Math.log(v) - Math.log(lo)) / (Math.log(hi) - Math.log(lo))) : Math.round(1000 * (v - lo) / (hi - lo)); };
     var fromS = function (s) { var v = log ? Math.exp(Math.log(lo) + (Math.log(hi) - Math.log(lo)) * s / 1000) : lo + (hi - lo) * s / 1000; v = isInt ? Math.round(v) : Number(v.toPrecision(3)); return Math.min(hi, Math.max(lo, v)); };
-    var num = h("input", { class: "num", type: "text", inputmode: "decimal", value: String(spec.value), disabled: ro, "aria-label": label + " exact value" });
-    var sl = h("input", { type: "range", min: 0, max: 1000, step: 1, value: toS(Math.min(hi, Math.max(lo, spec.value))), disabled: ro, "aria-label": label });
+    var num = h("input", { class: "num", type: "text", inputmode: "decimal", value: String(spec.value), disabled: ro, "aria-label": alabel + " exact value" });
+    var sl = h("input", { type: "range", min: 0, max: 1000, step: 1, value: toS(Math.min(hi, Math.max(lo, spec.value))), disabled: ro, "aria-label": alabel + " slider" });
     sl.addEventListener("input", function () { num.value = String(fromS(+sl.value)); });
     sl.addEventListener("change", function () { commit(Number(num.value)); });
     num.addEventListener("change", function () { var v = Number(num.value.replace(",", ".")); if (isNaN(v)) { num.value = String(spec.value); return; } sl.value = toS(Math.min(hi, Math.max(lo, v))); commit(v); });
     return h("div", { class: "set" }, h("div", { class: "set-h" }, h("label", null, label), num), sl, h("div", { class: "set-h sub" }, h("span", null, String(lo)), h("span", null, "default " + spec.default), h("span", null, String(hi))));
   }
+  var openSet = {};
   var SKIP = { mode: 1, paper_start_cash: 1, fomo_handle: 1, "picks.every": 1, "picks.time": 1 };
   function renderAccount(openGroup) {
     var el = $("#v-account"), a = accV.acc, st = accV.set, ro = readOnly() || a.read_only, S = function (k) { var g = st.groups[k.indexOf(".") > 0 ? k.split(".")[0] : "desk"]; return g && g[k] ? g[k].value : null; };
@@ -358,7 +360,10 @@
       var keys = Object.keys(st.groups[g]).filter(function (k) { return !SKIP[k]; }); if (!keys.length) return null;
       var d = h("details", { class: "grp", id: "set-" + g }, h("summary", { class: "cap", style: "min-height:44px;display:flex;align-items:center;margin:0 14px;font:600 17px var(--sf);color:" + (({ scanner: "var(--cyan)", analyst: "var(--yellow)", brain: "var(--purple)", executor: "var(--green)", risk: "var(--pink)" })[g] || "var(--t1)") }, g === "desk" ? "Desk" : g[0].toUpperCase() + g.slice(1)),
         h("div", { class: "list" }, keys.map(function (k) { return setting(k, st.groups[g][k], ro); })));
-      if (openGroup === g) d.open = true; return d;
+      if (openGroup === g) openSet[g] = true;
+      if (openSet[g]) d.open = true;
+      d.addEventListener("toggle", function () { openSet[g] = d.open; });      /* a refused value re-draws the tab: the group you were editing stays open */
+      return d;
     });
     el.replaceChildren.apply(el, [
       h("div", { class: "h2", style: "margin-top:6px" }, h("span", null, "Account"), a.paper ? h("span", { class: "pill paper" }, "PAPER") : null),
