@@ -226,19 +226,20 @@
     c.replaceChildren.apply(c, [head].concat(body));
   }
   /* --- live screen */
-  var frameAt = 0, frameAge = null;
+  var frameAt = 0, frameAge = null, framePaused = false;
   function liveLane(st) {
     var hm_ = home, o = st.last_order, busy = o && ["queued", "clicking", "verifying"].indexOf(o.status) >= 0, ex = st.bots.filter(function (b) { return b.name === "executor"; })[0];
     if (busy) { var who = o.bot === "risk" ? "risk" : "executor", c = o.bot === "risk" ? "var(--pink)" : "var(--green)"; hm_.lane.textContent = (who[0].toUpperCase() + who.slice(1)) + " · " + (o.side === "buy" ? "buying" : "selling"); hm_.lane.style.color = c; }
     else { hm_.lane.textContent = "Idle"; hm_.lane.style.color = "var(--t2)"; }
     var ol = orderLine(o), ck = o && o.checks || {}, lab = [["screen", ck.screen], ["api", ck.api], ["chain", ck.chain]];
     hm_.last.replaceChildren(h("span", { class: ol.cls }, ol.text), o ? h("span", { class: "checks", "aria-label": "checks: screen, api, chain" }, lab.map(function (x) { return h("i", { class: "chk " + (x[1] === true ? "ok" : x[1] === false ? "bad" : ""), title: x[0] }, x[1] === true ? "✓" : x[1] === false ? "✕" : "–"); })) : null);
-    frameAge = st.screen && st.screen.available ? st.screen.age_s : null; frameAt = Date.now(); tickLive();
+    framePaused = !!(st.screen && st.screen.paused); frameAge = st.screen && st.screen.available ? st.screen.age_s : null; frameAt = Date.now(); tickLive();
   }
   function tickLive() {
     var hm_ = home; if (!hm_.built) return;
     var a = frameAge == null ? null : frameAge + (Date.now() - frameAt) / 1000;
-    if (a == null) { hm_.ldot.className = "dot"; hm_.ltxt.textContent = "No frame yet"; hm_.ph.hidden = false; }
+    if (framePaused) { hm_.ldot.className = "dot"; hm_.ltxt.textContent = "Paused · private"; hm_.ph.textContent = "Paused · private"; hm_.ph.hidden = false; return; }          /* STEP 14: no frames while a login or withdraw form is open */
+    if (a == null) { hm_.ldot.className = "dot"; hm_.ltxt.textContent = "No frame yet"; hm_.ph.textContent = "No frame yet"; hm_.ph.hidden = false; }
     else if (a < 5) { hm_.ldot.className = "dot red"; hm_.ltxt.textContent = "Live · Bot's computer"; hm_.ph.hidden = true; }
     else { hm_.ldot.className = "dot"; hm_.ltxt.textContent = "Last frame " + hms(Date.now() / 1000 - a); hm_.ph.hidden = true; }
     if (a != null && (location.hash === "" || location.hash.indexOf("#/home") === 0) && !document.hidden && Date.now() - (tickLive.last || 0) >= (MODE === "A" ? 1000 : 15000)) { tickLive.last = Date.now(); nextFrame(hm_.imgs, hm_, "front"); }
