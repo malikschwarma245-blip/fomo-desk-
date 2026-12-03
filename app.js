@@ -150,7 +150,8 @@
     hm_.last = h("div", { class: "live-last" });
     hm_.botsH = h("div", { class: "h2" }, h("span", null, "Bots"), h("small", null, "")); hm_.rail = h("div", { class: "rail" }); hm_.cards = {};
     hm_.actList = h("div", { class: "list" });
-    $("#v-home").replaceChildren(h("div", { class: "bal" }, hm_.bal, hm_.paper), h("div", { class: "bal-sub" }, hm_.pct, hm_.mult),
+    hm_.dust = h("div", { class: "card dust-box", hidden: true, role: "status" });
+    $("#v-home").replaceChildren(h("div", { class: "bal" }, hm_.bal, hm_.paper), h("div", { class: "bal-sub" }, hm_.pct, hm_.mult), hm_.dust,
       h("div", { class: "chart" }, hm_.cv, hm_.none), hm_.ranges, h("div", { class: "live" }, hm_.box, hm_.last), hm_.botsH, hm_.rail,
       h("div", { class: "h2" }, h("span", null, "Activity"), h("a", { href: "#/activity" }, "See all")), hm_.actList);
     hm_.built = true;
@@ -162,6 +163,10 @@
     hm_.pct.textContent = st.today_pct == null ? "—" : spct(st.today_pct) + " today"; hm_.pct.className = st.today_pct == null ? "t3" : st.today_pct >= 0 ? "g" : "r";
     hm_.mult.hidden = st.multiplier == null; if (st.multiplier != null) hm_.multO.set(nf(st.multiplier, 2) + "×", dir);
     hm_.empty = !!st.empty; loadChart();
+    var stuck = (st.positions || []).filter(function (p) { return p.dust; });
+    hm_.dust.hidden = !stuck.length;
+    if (stuck.length) hm_.dust.replaceChildren(h("div", { class: "r", style: "font:600 15px var(--sf)" }, "Stuck as dust"),
+      stuck.map(function (p) { return h("div", { class: "sub", style: "margin-top:6px" }, (p.symbol || p.mint.slice(0, 6)) + " · " + usd(p.value_usd) + " · under FOMO's $2 minimum. The intended sell was not clicked. " + (p.dust_reason ? "" : "")); }));
     var run = st.bots.filter(function (b) { return b.running; }).length; hm_.botsH.lastChild.textContent = ""; hm_.botsH.firstChild.textContent = "Bots · " + run + " running";
     st.bots.forEach(function (b) { var c = hm_.cards[b.name]; if (!c) { c = hm_.cards[b.name] = h("div", { class: "bot", onclick: function () { location.hash = "#/bots"; } }); hm_.rail.append(c); } botCard(c, b, st); });
     liveLane(st); loadActivityHome();
@@ -428,9 +433,9 @@
       $("#coin-since", el).replaceChildren(h("span", { class: pnl == null ? "t3" : up ? "g" : "r" }, pnl == null ? "No entry yet" : (up ? "▲ " : "▼ ") + nf(Math.abs(pnl), 2) + "% since entry"));
       chart.setData({ candles: c.candles || [], exit: c.exit_line });
       $("#coin-stats", el).replaceChildren(h("div", { class: "stats" }, [["Market cap", big$(c.market_cap)], ["Liquidity", big$(c.liquidity_usd)], ["Holders", c.holders == null ? "—" : nf(c.holders, 0)]].map(function (x) { return h("div", { class: "stat" }, h("span", { class: "sub" }, x[0]), h("b", null, x[1])); })));
-      $("#coin-pos", el).replaceChildren(p ? h("div", { class: "card", style: "padding:14px;margin-top:14px" }, h("div", { style: "font:600 17px var(--sf)" }, p.open ? "Your position · " + usd(p.size_usd) + " in · Executor" : "Closed position · " + usd(p.size_usd) + " in"),
-        h("div", { class: "sub", style: "margin-top:4px" }, p.open ? (p.stop_price != null ? "Exit line " + price(p.stop_price) : "") : (p.exit_reason || "") + (p.pnl_usd != null ? " · " + sign$(p.pnl_usd) : ""))) : null);
-      var sell = h("button", { class: "btn red", disabled: !(p && p.open), onclick: function () { sellSheet(mint, c); } }, "Sell now");
+      $("#coin-pos", el).replaceChildren(p ? h("div", { class: "card", style: "padding:14px;margin-top:14px" }, h("div", { style: "font:600 17px var(--sf)" }, p.open ? (p.dust ? "Stuck as dust · " + usd(p.value_usd != null ? p.value_usd : p.size_usd) : "Your position · " + usd(p.size_usd) + " in · Executor") : "Closed position · " + usd(p.size_usd) + " in"),
+        h("div", { class: "sub", style: "margin-top:4px" }, p.dust ? (p.dust_reason || "Under FOMO's $2 minimum. The intended sell was not clicked.") : (p.open ? (p.stop_price != null ? "Exit line " + price(p.stop_price) : "") : (p.exit_reason || "") + (p.pnl_usd != null ? " · " + sign$(p.pnl_usd) : "")))) : null);
+      var sell = h("button", { class: "btn red", disabled: !(p && p.open), onclick: function () { sellSheet(mint, c); } }, p && p.dust ? "Still under $2?" : "Sell now");
       $("#coin-btns", el).replaceChildren(h("div", { class: "btns" }, c.link ? h("a", { class: "btn", href: c.link, target: "_blank", rel: "noopener", style: "color:var(--t1)" }, "Open on FOMO") : h("span", { class: "btn", style: "opacity:.4" }, "Open on FOMO"), sell));
       if (id === dt.id) { clearTimeout(dt.t); dt.t = setTimeout(function () { if (id === dt.id && location.hash.indexOf("#/coin/") === 0) load(); }, POLL()); }
     }
