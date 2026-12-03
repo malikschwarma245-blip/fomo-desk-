@@ -544,6 +544,7 @@
   }
   function onState(st) {
     var t = hashPath().replace(/^#\/?/, "").split("/")[0] || "home";
+    $("#paper-pill").hidden = !st.paper;                                                          // STEP 13: every screen says PAPER (the pill sits in the top bar, which is on every screen)
     $("#avatar-i").textContent = ((accV.acc && accV.acc.fomo_handle) || "G").replace(/^@/, "")[0].toUpperCase();
     if (t === "home") updateHome(st); if (t === "bots") updateBots(st); else if (!home.built) updateHomeQuiet(st);
     bellCheck();
