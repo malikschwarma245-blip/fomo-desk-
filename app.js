@@ -484,8 +484,43 @@
   }
 
   /* ================================================================ ROUTER */
+  /* ---------- one-time pairing: iOS home-screen apps start with empty storage, so the key is copied in Safari and pasted here. Client-side only; the key is never put in a URL, a log or an error. */
+  function cleanKey(v) { v = String(v || "").trim(); var m = v.match(/[#&]k=([A-Za-z0-9_-]+)/); if (m) v = m[1]; return /^[A-Za-z0-9_-]{40,50}$/.test(v) ? v : ""; }
+  async function tryKey(k) {   /* resolves true / false (wrong key) / null (cannot reach the desk) */
+    var f; try { var r = await fetch("state.enc.json?t=" + Date.now(), { cache: "no-store" }); if (!r.ok) return null; f = await r.json(); } catch (e) { return null; }
+    try { var ck = await crypto.subtle.importKey("raw", u8(k), "AES-GCM", false, ["decrypt"]); await crypto.subtle.decrypt({ name: "AES-GCM", iv: u8(f.iv), additionalData: new TextEncoder().encode("state") }, ck, u8(f.ct)); return true; } catch (e) { return false; }
+  }
+  var pairEl = null;
+  function syncPair(tab) {
+    if (IS_SA || !key) { if (pairEl) pairEl.hidden = true; return; }
+    if (!pairEl) {
+      var btn = h("button", { class: "btn", onclick: async function () {
+        var ok = false; try { await navigator.clipboard.writeText(key); ok = true; } catch (e) {}
+        if (!ok) try { var ta = h("textarea", { style: "position:fixed;opacity:0" }); ta.value = key; document.body.append(ta); ta.select(); ok = document.execCommand("copy"); ta.remove(); } catch (e) {}
+        if (ok) { btn.textContent = "Kopiert"; setTimeout(function () { btn.textContent = "Schlüssel kopieren"; }, 2500); } else toast("Kopieren nicht möglich");
+      } }, "Schlüssel kopieren");
+      pairEl = h("div", { class: "card pairc", id: "paircopy" }, h("div", { class: "grow" }, "Für das Home-Bildschirm-Symbol:"), btn);
+      $("#views").parentNode.insertBefore(pairEl, $("#views"));
+    }
+    pairEl.hidden = !(tab === "home" || tab === "account");
+  }
+  function pairing() {
+    var inp = h("input", { class: "txt", type: "password", autocomplete: "off", autocapitalize: "off", spellcheck: "false", id: "pairkey", "aria-label": "Schlüssel" }), msg = h("div", { class: "t2", id: "pairmsg", style: "min-height:22px;margin-top:10px", role: "status" }, "");
+    var save = h("button", { class: "btn blue", onclick: async function () {
+      var k = cleanKey(inp.value); if (!k) { msg.textContent = "Schlüssel passt nicht"; msg.className = "r"; return; }
+      save.disabled = true; msg.className = "t2"; msg.textContent = "Prüfe …"; var ok = await tryKey(k); save.disabled = false;
+      if (ok === null) { msg.className = "r"; msg.textContent = "Desk nicht erreichbar · später nochmal"; return; }
+      if (!ok) { msg.className = "r"; msg.textContent = "Schlüssel passt nicht"; return; }
+      LS.set("k", k); inp.value = ""; try { await navigator.clipboard.writeText(""); } catch (e) {} location.reload();
+    } }, "Speichern");
+    var paste = h("button", { class: "btn", onclick: async function () {
+      try { var t = await navigator.clipboard.readText(); if (t) { inp.value = t.trim(); msg.className = "t2"; msg.textContent = ""; } else { msg.className = "r"; msg.textContent = "Zwischenablage ist leer"; } } catch (e) { msg.className = "r"; msg.textContent = "Einfügen nicht erlaubt · Feld lange drücken und einfügen"; }
+    } }, "Einfügen");
+    return h("div", { class: "card pairf" }, h("div", { class: "h1s" }, "Schlüssel einfügen"), h("div", { class: "t2", style: "margin:6px 0 14px" }, "Einmal in Safari den Schlüssel kopieren, hier einfügen."), inp, h("div", { class: "btns" }, paste, save), msg);
+  }
   var TABS = ["home", "bots", "activity", "account"], TITLES = { home: "Grok Bot ›", bots: "Bots", activity: "Activity", account: "Account" };
   function route() {
+    syncPair((hashPath().replace(/^#\/?/, "").split("/")[0]) || "home");
     var p = hashPath().replace(/^#\/?/, "").split("/"), t = p[0] || "home", views = ["home", "bots", "activity", "account", "detail"];
     if (t === "coin" || t === "audit") { show("detail", "home"); (t === "coin" ? showCoin : showAudit)(decodeURIComponent(p[1] || "")); return; }
     if (TABS.indexOf(t) < 0) t = "home";
@@ -508,10 +543,10 @@
   $("#title").addEventListener("click", function () { location.hash = "#/bots"; });
   $("#search-btn").addEventListener("click", openSearch);
   $("#bell").addEventListener("click", function () { location.hash = "#/activity"; });
-  window.addEventListener("hashchange", function () { keepKey(); route(); });
+  window.addEventListener("hashchange", function () { if (!MODE) return; keepKey(); route(); });
 
   if (!MODE) {
-    $("#views").replaceChildren(h("div", { class: "empty" }, "Open the link with #t=… (plan A) or #k=… (plan B)"));
+    $("#views").replaceChildren(pairing());
   } else {
     if (!location.hash || location.hash === "#") history.replaceState(null, "", location.pathname + location.search + "#/home");
     keepKey(); route(); if (!STATE) { if (lastGood && (location.hash.indexOf("#/home") === 0)) { /* the first pull replaces it */ } homeSkeleton(); }
