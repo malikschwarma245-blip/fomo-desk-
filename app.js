@@ -51,7 +51,9 @@
   (function boot() {
     var m = location.hash, t = m.match(/[#&]t=([^&]+)/), k = m.match(/[#&]k=([^&]+)/);
     if (t) LS.set("t", decodeURIComponent(t[1])); if (k) LS.set("k", k[1]);
-    if (t || k) history.replaceState(null, "", location.pathname + location.search + "#/home");
+    var standalone = (window.navigator.standalone === true) || (window.matchMedia && matchMedia("(display-mode: standalone)").matches);
+    /* In Safari keep #k so "Zum Home-Bildschirm" copies it (home-screen apps on iOS have their own storage); strip it inside the home-screen app. */
+    if (t || (k && standalone)) history.replaceState(null, "", location.pathname + location.search + "#/home");
     tok = LS.get("t"); key = LS.get("k");
     MODE = tok && !/github\.io$/.test(location.hostname) ? "A" : key ? "B" : tok ? "A" : null;
     try { lastGood = JSON.parse(LS.get("last_state") || "null"); } catch (e) { lastGood = null; }
