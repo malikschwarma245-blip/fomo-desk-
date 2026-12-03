@@ -166,7 +166,8 @@
     var stuck = (st.positions || []).filter(function (p) { return p.dust; });
     hm_.dust.hidden = !stuck.length;
     if (stuck.length) hm_.dust.replaceChildren(h("div", { class: "r", style: "font:600 15px var(--sf)" }, "Stuck as dust"),
-      stuck.map(function (p) { return h("div", { class: "sub", style: "margin-top:6px" }, (p.symbol || p.mint.slice(0, 6)) + " · " + usd(p.value_usd) + " · under FOMO's $2 minimum. The intended sell was not clicked. " + (p.dust_reason ? "" : "")); }));
+      stuck.map(function (p) { return h("div", { class: "sub", style: "margin-top:6px" }, (p.symbol || p.mint.slice(0, 6)) + " · " + usd(p.value_usd) + " · under FOMO's $2 minimum. The intended sell was not clicked."); }),
+      h("div", { class: "sub", style: "margin-top:8px" }, "If the position is worth $2.05 again, the stop turns itself back on."));
     var run = st.bots.filter(function (b) { return b.running; }).length; hm_.botsH.lastChild.textContent = ""; hm_.botsH.firstChild.textContent = "Bots · " + run + " running";
     st.bots.forEach(function (b) { var c = hm_.cards[b.name]; if (!c) { c = hm_.cards[b.name] = h("div", { class: "bot", onclick: function () { location.hash = "#/bots"; } }); hm_.rail.append(c); } botCard(c, b, st); });
     liveLane(st); loadActivityHome();
@@ -434,7 +435,7 @@
       chart.setData({ candles: c.candles || [], exit: c.exit_line });
       $("#coin-stats", el).replaceChildren(h("div", { class: "stats" }, [["Market cap", big$(c.market_cap)], ["Liquidity", big$(c.liquidity_usd)], ["Holders", c.holders == null ? "—" : nf(c.holders, 0)]].map(function (x) { return h("div", { class: "stat" }, h("span", { class: "sub" }, x[0]), h("b", null, x[1])); })));
       $("#coin-pos", el).replaceChildren(p ? h("div", { class: "card", style: "padding:14px;margin-top:14px" }, h("div", { style: "font:600 17px var(--sf)" }, p.open ? (p.dust ? "Stuck as dust · " + usd(p.value_usd != null ? p.value_usd : p.size_usd) : "Your position · " + usd(p.size_usd) + " in · Executor") : "Closed position · " + usd(p.size_usd) + " in"),
-        h("div", { class: "sub", style: "margin-top:4px" }, p.dust ? (p.dust_reason || "Under FOMO's $2 minimum. The intended sell was not clicked.") : (p.open ? (p.stop_price != null ? "Exit line " + price(p.stop_price) : "") : (p.exit_reason || "") + (p.pnl_usd != null ? " · " + sign$(p.pnl_usd) : "")))) : null);
+        h("div", { class: "sub", style: "margin-top:4px" }, p.dust ? ((p.dust_reason || "Under FOMO's $2 minimum. The intended sell was not clicked.") + " If it is worth $2.05 again, the stop turns itself back on.") : (p.open ? (p.stop_price != null ? "Exit line " + price(p.stop_price) : "") : (p.exit_reason || "") + (p.pnl_usd != null ? " · " + sign$(p.pnl_usd) : "")))) : null);
       var sell = h("button", { class: "btn red", disabled: !(p && p.open), onclick: function () { sellSheet(mint, c); } }, p && p.dust ? "Still under $2?" : "Sell now");
       $("#coin-btns", el).replaceChildren(h("div", { class: "btns" }, c.link ? h("a", { class: "btn", href: c.link, target: "_blank", rel: "noopener", style: "color:var(--t1)" }, "Open on FOMO") : h("span", { class: "btn", style: "opacity:.4" }, "Open on FOMO"), sell));
       if (id === dt.id) { clearTimeout(dt.t); dt.t = setTimeout(function () { if (id === dt.id && location.hash.indexOf("#/coin/") === 0) load(); }, POLL()); }
